@@ -207,9 +207,29 @@
         });
 
         Array.prototype.forEach.call(form.querySelectorAll('.rbl-input--invalid'), function (element) {
-            element.classList.remove('rbl-input--invalid');
+            element.classList.remove('rbl-input--invalid', 'is-invalid');
             element.removeAttribute('aria-invalid');
+            describe(element, element.getAttribute('data-rbl-error-id'), false);
         });
+    }
+
+    /* Links (or unlinks) the message under a field to the field itself, so a screen
+       reader reads it together with the label. */
+    function describe(input, id, add) {
+        if (!input || !id) {
+            return;
+        }
+        var ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (value) {
+            return value && value !== id;
+        });
+        if (add) {
+            ids.push(id);
+        }
+        if (ids.length) {
+            input.setAttribute('aria-describedby', ids.join(' '));
+        } else {
+            input.removeAttribute('aria-describedby');
+        }
     }
 
     function showFieldError(field, message) {
@@ -221,10 +241,44 @@
 
         var input = form.querySelector('[name="rbl_' + field + '"]');
         if (input) {
-            input.classList.add('rbl-input--invalid');
+            input.classList.add('rbl-input--invalid', 'is-invalid');
             input.setAttribute('aria-invalid', 'true');
+            if (slot && slot.id) {
+                input.setAttribute('data-rbl-error-id', slot.id);
+                describe(input, slot.id, true);
+            }
         }
     }
+
+    /* After a first failed attempt, re-check a field while it is being corrected. */
+    form.addEventListener('input', function (event) {
+        var input = event.target;
+        if (!input || input.getAttribute('aria-invalid') !== 'true') {
+            return;
+        }
+        var field = (input.name || '').replace(/^rbl_/, '');
+        var value = (input.value || '').trim();
+        var fixed = field === 'type' ? value !== ''
+            : field === 'message' ? value.length >= config.messageMin
+                : field === 'email' ? (value === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) : true;
+        if (fixed) {
+            var slot = form.querySelector('[data-rbl-field-error="' + field + '"]');
+            if (slot) {
+                slot.textContent = '';
+                slot.classList.remove('rbl-field__error--visible');
+            }
+            input.classList.remove('rbl-input--invalid', 'is-invalid');
+            input.removeAttribute('aria-invalid');
+            describe(input, input.getAttribute('data-rbl-error-id'), false);
+        }
+    });
+    form.addEventListener('change', function (event) {
+        if (event.target && event.target.tagName === 'SELECT') {
+            var evt = document.createEvent('Event');
+            evt.initEvent('input', true, true);
+            event.target.dispatchEvent(evt);
+        }
+    });
 
     function showGlobalError(message) {
         globalError.textContent = message;

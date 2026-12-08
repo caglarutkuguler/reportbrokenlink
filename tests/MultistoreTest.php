@@ -87,7 +87,7 @@ ok(strpos($tpl, '{if $rbl_multistore}<th>') !== false && strpos($tpl, '{if $rbl_
 ok(strpos($main, 'deleteByProduct($idProduct)') !== false, 'product-delete hook unchanged (core fires it only when the product is gone everywhere)');
 
 echo "\n4) Version\n";
-ok(strpos($main, "version = '4.2.0'") !== false, 'module version 4.2.0');
+ok(strpos($main, "version = '4.2.1'") !== false, 'module version 4.2.1');
 ok(strpos(file_get_contents($root . '/CHANGELOG.md'), '## 4.2.0') !== false, 'CHANGELOG has 4.2.0');
 
 echo "\n" . ($fail === 0 ? "OK - all passed\n" : "$fail FAILED\n");

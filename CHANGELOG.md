@@ -4,6 +4,15 @@ All notable changes to **reportbrokenlink** are documented here.
 
 ---
 
+## 4.2.1
+
+### Changed
+
+- The report button and dialog use the theme's own form styles: the trigger is a `btn btn-secondary`, the send button a `btn btn-primary`, and the fields `form-control` / `form-select`, so the dialog matches Classic, Hummingbird and their child themes. The module no longer sets its own accent colour, borders, fonts or focus ring; the dialog follows the theme's background colour.
+- Field messages are linked to their field (`aria-describedby`) and announced (`role="alert"`), and disappear as soon as the field is corrected. The message field declares its minimum length.
+- The optional e-mail field opens the e-mail keyboard on phones (`inputmode="email"`).
+- Controls are at least 44 px high. The stylesheet and script are versioned, so the new look is served right after the update (compiled templates and the combined CSS/JS cache are cleared by the update).
+
 ## 4.2.0
 
 ### Added

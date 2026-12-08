@@ -38,7 +38,7 @@ class ReportBrokenLink extends Module
     {
         $this->name = 'reportbrokenlink';
         $this->tab = 'front_office_features';
-        $this->version = '4.2.0';
+        $this->version = '4.2.1';
         $this->author = 'MEG Venture';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -367,13 +367,13 @@ class ReportBrokenLink extends Module
         $this->context->controller->registerStylesheet(
             'modules-reportbrokenlink',
             'modules/' . $this->name . '/views/css/front.css',
-            array('media' => 'all', 'priority' => 150)
+            array('media' => 'all', 'priority' => 150, 'version' => $this->version)
         );
 
         $this->context->controller->registerJavascript(
             'modules-reportbrokenlink',
             'modules/' . $this->name . '/views/js/front.js',
-            array('position' => 'bottom', 'priority' => 150)
+            array('position' => 'bottom', 'priority' => 150, 'version' => $this->version)
         );
 
         if (Configuration::get('REPORTBROKENLINK_RECAPTCHA')
@@ -495,6 +495,7 @@ class ReportBrokenLink extends Module
             // account server-side, so rendering the fields would only invite them to be ignored.
             'rbl_is_logged' => $isLogged,
             'rbl_message_max' => ReportBrokenLinkValidator::MESSAGE_MAX,
+            'rbl_message_min' => ReportBrokenLinkValidator::MESSAGE_MIN,
             'rbl_gdpr_module_id' => $this->getGdprModuleId(),
         ));
 
