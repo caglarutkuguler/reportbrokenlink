@@ -38,7 +38,7 @@ class ReportBrokenLink extends Module
     {
         $this->name = 'reportbrokenlink';
         $this->tab = 'front_office_features';
-        $this->version = '4.2.1';
+        $this->version = '4.2.2';
         $this->author = 'MEG Venture';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -70,14 +70,14 @@ class ReportBrokenLink extends Module
             && $this->registerHook('actionFrontControllerSetMedia')
             && $this->registerHook('actionProductDelete')
             && $this->registerHook('displayDashboardTop')
-            && MegVentureReviewNudge::onInstall()
+            && ReportBrokenLinkReviewNudge::onInstall()
             && include dirname(__FILE__) . '/sql/install.php';
     }
 
     public function uninstall()
     {
         require_once dirname(__FILE__) . '/classes/MegVentureReviewNudge.php';
-        MegVentureReviewNudge::onUninstall();
+        ReportBrokenLinkReviewNudge::onUninstall();
 
         // parent::uninstall() removes the hook registrations itself; calling unregisterHook()
         // afterwards (as 3.x did) operates on a module row that no longer exists and can make a
@@ -816,8 +816,8 @@ class ReportBrokenLink extends Module
         // May redirect (review click) — before anything renders on purpose.
         // Concatenated configure URL on purpose: getAdminLink()'s $params
         // argument only appeared mid-1.7, and this module supports 1.7.0.
-        $nudge = MegVentureReviewNudge::handleRequest($this)
-            . MegVentureReviewNudge::render(
+        $nudge = ReportBrokenLinkReviewNudge::handleRequest($this)
+            . ReportBrokenLinkReviewNudge::render(
                 $this,
                 $this->context->link->getAdminLink('AdminModules', true) . '&configure=' . $this->name
             );

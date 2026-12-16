@@ -23,5 +23,5 @@ function upgrade_module_4_1_0($module)
 {
     require_once dirname(__FILE__) . '/../classes/MegVentureReviewNudge.php';
 
-    return MegVentureReviewNudge::ensureInstalledAt();
+    return ReportBrokenLinkReviewNudge::ensureInstalledAt();
 }
