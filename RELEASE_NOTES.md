@@ -2,6 +2,15 @@
 
 _Only customer-relevant changes are listed. Internal refactoring, tests and housekeeping are omitted._
 
+## 4.3.0
+
+### New
+- Page check. Every report in the back office has a "Check the page" button. It opens the product page from your server, tests the images on it and the links of the product description, and shows the result on the report: the answer of the page, how many images and links were tested, and the addresses that did not open. Only addresses of your own shop are requested; links to other sites are counted and left alone. The check never runs on its own and never because of something a visitor did
+- Thank-you voucher (Settings, Notifications, off by default). When it is on and you set a report to Resolved with "E-mail the reporter" ticked, a second box adds a single-use voucher to that e-mail. You choose the discount (%) and how many days it is valid. The voucher is tied to the customer account when the address belongs to one, cannot be combined with other vouchers, does not apply to products that are already discounted, and is never announced on the shop, so nobody reports for a reward. One voucher per address in 30 days. If the e-mail cannot be sent, the voucher is deleted again. The code is noted on the report
+
+### Improved
+- The report table has four new columns (result, detail and time of the last page check; voucher code). The update adds them
+
 ## 4.2.1
 
 ### Improved
@@ -20,8 +29,3 @@ _Only customer-relevant changes are listed. Internal refactoring, tests and hous
 ### Fixed
 - Opening the configuration page in the All shops or shop group context no longer stores the default shop's back-office link as the fallback for every shop; the link is stored only in a single shop context
 - Multistore: a report filed on one shop no longer turns the same visitor's report of the same product on another shop into a quiet duplicate, which kept that shop's merchant from being alerted. The duplicate check looks at the shop the report is filed on; a single-shop install is unchanged
-
-## 4.1.3
-
-### New
-- The configuration page links to the free MEG Venture Updates module, which installs updates for this module in one click. The line is hidden once that module is installed
