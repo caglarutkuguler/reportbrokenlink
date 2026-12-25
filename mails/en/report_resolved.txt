@@ -8,6 +8,8 @@ Our reply
 
 {admin_response}
 
+{voucher_txt}
+
 What you reported
 -----------------
 

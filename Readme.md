@@ -1,6 +1,6 @@
 # Report an Issue — Customer Product Page Feedback
 
-**Version:** 4.2.2
+**Version:** 4.3.0
 
 **reportbrokenlink** v4.0.0 — PrestaShop 1.7 → 9
 
@@ -70,6 +70,12 @@ Everything lives on the module's Configure page, under the reports list.
 |---|---|---|
 | Send new reports to | Your shop e-mail | One or more addresses, comma-separated. **Reports are saved even if e-mail fails** — this address is a convenience, not the storage. |
 | E-mail the customer when you resolve a report | Yes | Adds a tick box to each report when you set it to Resolved. Only ever sends if the reporter left an address. |
+| Offer a thank-you voucher | Off | Adds a second tick box next to the one above. The "resolved" e-mail then carries a single-use voucher: your percentage, your number of days, tied to the customer account when there is one, not combinable with other vouchers, not valid on discounted products. Never announced on the shop. One voucher per address in 30 days. |
+| Voucher discount (%) / valid for (days) | 10 / 30 | Used for the thank-you voucher. |
+
+### Page check
+
+Open a report and press **Check the page**. The module opens the product page from your server, tests the images on it and the links of the product description, and shows which addresses did not open. Only addresses on your own shop's domains are requested; links to other sites are counted as "not checked". Redirects are not followed. The check runs only when you press the button.
 
 ### 3. Spam protection
 

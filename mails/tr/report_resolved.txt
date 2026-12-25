@@ -8,6 +8,8 @@ Cevabımız
 
 {admin_response}
 
+{voucher_txt}
+
 Bildirdiğiniz sorun
 -------------------
 

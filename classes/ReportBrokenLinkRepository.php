@@ -98,6 +98,65 @@ class ReportBrokenLinkRepository
     }
 
     /**
+     * Stores the result of a page check.
+     *
+     * @param int $idReport
+     * @param int|int[] $idShop
+     * @param string $result ok, broken or unreachable
+     * @param array $detail
+     *
+     * @return bool
+     */
+    public static function saveCheck($idReport, $idShop, $result, array $detail)
+    {
+        return (bool) Db::getInstance()->execute(
+            'UPDATE `' . _DB_PREFIX_ . self::TABLE . '`
+             SET `check_result` = "' . pSQL($result) . '",
+                 `check_detail` = "' . pSQL(json_encode($detail)) . '",
+                 `checked_at` = "' . pSQL(date('Y-m-d H:i:s')) . '"
+             WHERE `id_report` = ' . (int) $idReport . ' AND ' . self::shopCondition($idShop, '`id_shop`')
+        );
+    }
+
+    /**
+     * Notes the thank-you voucher sent for a report.
+     *
+     * @param int $idReport
+     * @param string $code
+     *
+     * @return bool
+     */
+    public static function saveVoucher($idReport, $code)
+    {
+        return (bool) Db::getInstance()->execute(
+            'UPDATE `' . _DB_PREFIX_ . self::TABLE . '` SET `voucher_code` = "' . pSQL($code) . '"
+             WHERE `id_report` = ' . (int) $idReport
+        );
+    }
+
+    /**
+     * Thank-you vouchers an address received since a moment.
+     *
+     * @param string $email
+     * @param string $since Y-m-d H:i:s
+     *
+     * @return int
+     */
+    public static function countVouchersSince($email, $since)
+    {
+        if ((string) $email === '') {
+            return 0;
+        }
+
+        return (int) Db::getInstance()->getValue(
+            'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . self::TABLE . '`
+             WHERE `customer_email` = "' . pSQL($email) . '" AND `voucher_code` <> ""
+               AND `updated_at` >= "' . pSQL($since) . '"',
+            false
+        );
+    }
+
+    /**
      * @param int[] $ids
      * @param int $idShop
      * @param string $status already normalised against STATUSES

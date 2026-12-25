@@ -38,7 +38,7 @@ class ReportBrokenLink extends Module
     {
         $this->name = 'reportbrokenlink';
         $this->tab = 'front_office_features';
-        $this->version = '4.2.2';
+        $this->version = '4.3.0';
         $this->author = 'MEG Venture';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -706,7 +706,7 @@ class ReportBrokenLink extends Module
      *
      * @return bool
      */
-    public function sendCustomerResolutionEmail(array $report, $productName)
+    public function sendCustomerResolutionEmail(array $report, $productName, $voucher = null)
     {
         if (!Configuration::get('REPORTBROKENLINK_NOTIFY_CUSTOMER')
             || $report['customer_email'] === ''
@@ -729,6 +729,10 @@ class ReportBrokenLink extends Module
                 '{message}' => $this->escapeForMail($report['message']),
                 '{admin_response}' => $this->escapeForMail($response !== '' ? $response : $this->l('We have looked into it and the page should be correct now.')),
                 '{shop_name}' => $this->escapeForMail(Configuration::get('PS_SHOP_NAME', null, null, $idShop)),
+                '{voucher_html}' => is_array($voucher)
+                    ? '<div style="margin:14px 0 0; padding:14px 16px; background:#fff8e6; border:1px solid #f0dfae; border-radius:4px; font-size:14px; line-height:1.5;">' . $this->escapeForMail($voucher['text']) . '</div>'
+                    : '',
+                '{voucher_txt}' => is_array($voucher) ? $this->escapeForMail($voucher['text']) : '',
             ),
             $report['customer_email'],
             null,
@@ -847,6 +851,8 @@ class ReportBrokenLink extends Module
 
         if ($isPost && Tools::isSubmit('submitReportbrokenlinkSettings')) {
             $this->processSettingsForm();
+        } elseif ($isPost && Tools::isSubmit('rbl_check_report')) {
+            $this->processReportCheck();
         } elseif ($isPost && Tools::isSubmit('rbl_save_report')) {
             $this->processReportUpdate();
         } elseif ($isPost && (Tools::isSubmit('rbl_bulk_resolve')
@@ -920,6 +926,16 @@ class ReportBrokenLink extends Module
             $this->html .= $this->displayConfirmation(sprintf($this->l('%d report(s) deleted.'), $count));
         } elseif ($conf === 5) {
             $this->html .= $this->displayConfirmation($this->l('Report updated and the customer has been notified by e-mail.'));
+        } elseif ($conf === 6) {
+            $this->html .= $this->displayConfirmation($this->l('Page checked: nothing broken was found.'));
+        } elseif ($conf === 7) {
+            $this->html .= $this->displayWarning($this->l('Page checked: broken images or links were found. Open the report to see them.'));
+        } elseif ($conf === 8) {
+            $this->html .= $this->displayWarning($this->l('The product page could not be opened from the server. Open the report to see the answer it gave.'));
+        } elseif ($conf === 9) {
+            $this->html .= $this->displayConfirmation($this->l('Report updated. The customer has been notified by e-mail and received a thank-you voucher.'));
+        } elseif ($conf === 10) {
+            $this->html .= $this->displayWarning($this->l('Report updated and the customer has been notified by e-mail. No voucher was sent: this address already received one in the last 30 days, or the voucher could not be created.'));
         }
     }
 
@@ -1096,6 +1112,8 @@ class ReportBrokenLink extends Module
             'rbl_has_filters' => $this->hasActiveFilters($filters),
             'rbl_multistore' => (bool) Shop::isFeatureActive(),
             'rbl_notify_enabled' => (bool) Configuration::get('REPORTBROKENLINK_NOTIFY_CUSTOMER'),
+            'rbl_voucher_enabled' => $this->isVoucherEnabled(),
+            'rbl_voucher_percent' => $this->getVoucherPercent(),
             'rbl_this_path' => $this->_path,
             'rbl_admin_token' => Tools::getAdminTokenLite('AdminModules'),
         ));
@@ -1178,6 +1196,12 @@ class ReportBrokenLink extends Module
                     : $this->l('Guest');
             }
 
+            $detail = !empty($report['check_detail']) ? json_decode((string) $report['check_detail'], true) : null;
+            $report['check_result'] = isset($report['check_result']) ? (string) $report['check_result'] : '';
+            $report['check'] = is_array($detail) ? $detail + array('page' => 0, 'checked' => 0, 'skipped' => 0, 'broken_total' => 0, 'broken' => array()) : null;
+            $report['checked_display'] = !empty($report['checked_at']) ? $this->formatDate($report['checked_at']) : '';
+            $report['voucher_code'] = isset($report['voucher_code']) ? (string) $report['voucher_code'] : '';
+
             $report['created_display'] = $this->formatDate($report['created_at']);
             $report['updated_display'] = $this->formatDate($report['updated_at']);
             $report['excerpt'] = $this->excerpt($report['message'], 90);
@@ -1257,17 +1281,31 @@ class ReportBrokenLink extends Module
         ReportBrokenLinkRepository::updateReport($idReport, $idShop, $status, $response);
 
         $notified = false;
+        $conf = 2;
         // Only notify on the transition into resolved, and only when asked — re-saving a report
         // that was already resolved must not mail the customer again.
         if ($status === 'resolved'
             && $report['status'] !== 'resolved'
             && Tools::getValue('rbl_notify_customer_' . $idReport)) {
             $updated = array_merge($report, array('status' => $status, 'admin_response' => $response));
-            $notified = $this->sendCustomerResolutionEmail($updated, $this->getProductName((int) $report['id_product']));
+            // The thank-you voucher only ever goes out with this e-mail, on the same transition.
+            $wantVoucher = $this->isVoucherEnabled() && Tools::getValue('rbl_send_voucher_' . $idReport);
+            $voucher = $wantVoucher ? $this->createThankYouVoucher($report) : null;
+            $notified = $this->sendCustomerResolutionEmail($updated, $this->getProductName((int) $report['id_product']), $voucher);
+            if ($voucher && !$notified) {
+                // No e-mail, no voucher: a code nobody was told about must not stay valid.
+                $rule = new CartRule((int) $voucher['id_cart_rule']);
+                if (Validate::isLoadedObject($rule)) {
+                    $rule->delete();
+                }
+            } elseif ($voucher) {
+                ReportBrokenLinkRepository::saveVoucher($idReport, $voucher['code']);
+            }
+            $conf = $notified ? ($voucher ? 9 : ($wantVoucher ? 10 : 5)) : 2;
         }
 
         Tools::redirectAdmin($this->getConfigureUrl(
-            '&rbl_conf=' . ($notified ? 5 : 2) . $this->getFilterQueryString()
+            '&rbl_conf=' . $conf . $this->getFilterQueryString()
         ));
     }
 
@@ -1310,6 +1348,166 @@ class ReportBrokenLink extends Module
      *
      * @return string
      */
+    /* ------------------------ Page check and voucher ----------------------- */
+
+    /**
+     * @return bool whether the thank-you voucher is offered in the report form
+     */
+    public function isVoucherEnabled()
+    {
+        return (bool) Configuration::get('REPORTBROKENLINK_VOUCHER');
+    }
+
+    /**
+     * @return int between 1 and 100
+     */
+    public function getVoucherPercent()
+    {
+        $percent = (int) Configuration::get('REPORTBROKENLINK_VOUCHER_PERCENT');
+
+        return $percent >= 1 && $percent <= 100 ? $percent : 10;
+    }
+
+    /**
+     * @return int between 1 and 365
+     */
+    public function getVoucherDays()
+    {
+        $days = (int) Configuration::get('REPORTBROKENLINK_VOUCHER_DAYS');
+
+        return $days >= 1 && $days <= 365 ? $days : 30;
+    }
+
+    /**
+     * Checks the page of a report (product page, its images, the links of the description) and
+     * stores the result. Runs only here, on a POST of a signed-in employee.
+     */
+    private function processReportCheck()
+    {
+        require_once dirname(__FILE__) . '/classes/ReportBrokenLinkChecker.php';
+
+        $idShops = $this->getContextShopIds();
+        $idReport = (int) Tools::getValue('rbl_check_report');
+        $report = ReportBrokenLinkRepository::getById($idReport, $idShops);
+        if (!$report) {
+            $this->html .= $this->displayError($this->l('That report no longer exists.'));
+
+            return;
+        }
+        $idShop = !empty($report['id_shop']) ? (int) $report['id_shop'] : (int) $this->context->shop->id;
+        $idLang = (int) $this->context->language->id;
+        $product = new Product((int) $report['id_product'], false, $idLang, $idShop);
+        if (!Validate::isLoadedObject($product)) {
+            $this->html .= $this->displayError($this->l('The product of this report no longer exists, so there is no page to check.'));
+
+            return;
+        }
+        $domains = array();
+        $rows = Db::getInstance()->executeS(
+            'SELECT `domain`, `domain_ssl` FROM `' . _DB_PREFIX_ . 'shop_url` WHERE `id_shop` = ' . $idShop,
+            true,
+            false
+        );
+        foreach (is_array($rows) ? $rows : array() as $row) {
+            $domains[] = $row['domain'];
+            $domains[] = $row['domain_ssl'];
+        }
+        $pageUrl = $this->context->link->getProductLink((int) $report['id_product'], null, null, null, $idLang, $idShop);
+        $outcome = ReportBrokenLinkChecker::run(
+            $pageUrl,
+            (string) $product->description_short . ' ' . (string) $product->description,
+            $domains
+        );
+        ReportBrokenLinkRepository::saveCheck($idReport, $idShops, $outcome['result'], $outcome['detail']);
+
+        $codes = array('ok' => 6, 'broken' => 7, 'unreachable' => 8);
+        Tools::redirectAdmin($this->getConfigureUrl(
+            '&rbl_conf=' . $codes[$outcome['result']] . $this->getFilterQueryString()
+        ));
+    }
+
+    /**
+     * Creates the single-use voucher that goes out with the "resolved" e-mail.
+     *
+     * @param array $report
+     *
+     * @return array|null id_cart_rule, code and the sentence for the e-mail; null when the address
+     *                    already received a voucher in the last 30 days or the rule could not be saved
+     */
+    private function createThankYouVoucher(array $report)
+    {
+        $email = (string) $report['customer_email'];
+        if (!Validate::isEmail($email)
+            || ReportBrokenLinkRepository::countVouchersSince($email, date('Y-m-d H:i:s', time() - 30 * 86400)) > 0) {
+            return null;
+        }
+        try {
+            $idShop = !empty($report['id_shop']) ? (int) $report['id_shop'] : (int) $this->context->shop->id;
+            $idCustomer = (int) $report['id_customer'];
+            if ($idCustomer <= 0) {
+                $customer = new Customer();
+                $found = $customer->getByEmail($email);
+                $idCustomer = $found && $customer->id ? (int) $customer->id : 0;
+            }
+            $percent = $this->getVoucherPercent();
+            $days = $this->getVoucherDays();
+            $until = time() + $days * 86400;
+            // random_bytes() is PHP 7+; the byte helper of the Tools class is gone from PrestaShop 9.
+            $random = function_exists('random_bytes') ? random_bytes(5) : openssl_random_pseudo_bytes(5);
+            $code = 'THX' . Tools::strtoupper(bin2hex($random));
+
+            $rule = new CartRule();
+            foreach (Language::getLanguages(false) as $language) {
+                $rule->name[(int) $language['id_lang']] = Tools::substr($this->l('Thank you for your report') . ' #' . (int) $report['id_report'], 0, 254);
+            }
+            $rule->code = $code;
+            $rule->id_customer = $idCustomer;
+            $rule->date_from = date('Y-m-d H:i:s');
+            $rule->date_to = date('Y-m-d H:i:s', $until);
+            $rule->quantity = 1;
+            $rule->quantity_per_user = 1;
+            $rule->highlight = 0;
+            $rule->partial_use = 0;
+            $rule->active = 1;
+            $rule->reduction_percent = $percent;
+            // Not valid on products that are already discounted, and not together with another voucher.
+            $rule->reduction_exclude_special = 1;
+            $rule->cart_rule_restriction = 1;
+            $rule->shop_restriction = Shop::isFeatureActive() && $idShop > 0 ? 1 : 0;
+            if (!$rule->add()) {
+                return null;
+            }
+            if ($rule->shop_restriction && !Db::getInstance()->insert(
+                'cart_rule_shop',
+                array('id_cart_rule' => (int) $rule->id, 'id_shop' => $idShop)
+            )) {
+                $rule->delete();
+
+                return null;
+            }
+
+            return array(
+                'id_cart_rule' => (int) $rule->id,
+                'code' => $code,
+                'text' => sprintf(
+                    $this->l('As a thank you, here is a voucher for %1$d%% off one order: %2$s. It is valid until %3$s, for one order, cannot be combined with other vouchers and does not apply to products that are already discounted.'),
+                    $percent,
+                    $code,
+                    Tools::displayDate(date('Y-m-d', $until))
+                ),
+            );
+        } catch (Exception $e) {
+            PrestaShopLogger::addLog('reportbrokenlink voucher error: ' . $e->getMessage(), 2);
+
+            return null;
+        } catch (Throwable $e) {
+            // PHP 7+: an Error (for example a core method that no longer exists) must not stop the save.
+            PrestaShopLogger::addLog('reportbrokenlink voucher error: ' . $e->getMessage(), 2);
+
+            return null;
+        }
+    }
+
     private function getProductName($idProduct)
     {
         $product = new Product((int) $idProduct, false, (int) $this->context->language->id);
@@ -1504,6 +1702,9 @@ class ReportBrokenLink extends Module
         Configuration::updateValue('REPORTBROKENLINK_RATE_LIMIT', $rateLimit);
         Configuration::updateValue('REPORTBROKENLINK_DEDUP', (bool) Tools::getValue('REPORTBROKENLINK_DEDUP'));
         Configuration::updateValue('REPORTBROKENLINK_NOTIFY_CUSTOMER', (bool) Tools::getValue('REPORTBROKENLINK_NOTIFY_CUSTOMER'));
+        Configuration::updateValue('REPORTBROKENLINK_VOUCHER', (int) (bool) Tools::getValue('REPORTBROKENLINK_VOUCHER'));
+        Configuration::updateValue('REPORTBROKENLINK_VOUCHER_PERCENT', max(1, min(100, (int) Tools::getValue('REPORTBROKENLINK_VOUCHER_PERCENT'))));
+        Configuration::updateValue('REPORTBROKENLINK_VOUCHER_DAYS', max(1, min(365, (int) Tools::getValue('REPORTBROKENLINK_VOUCHER_DAYS'))));
         Configuration::updateValue('REPORTBROKENLINK_PER_PAGE', $perPage);
         Configuration::updateValue('REPORTBROKENLINK_RECAPTCHA', $recaptcha);
         Configuration::updateValue('REPORTBROKENLINK_RECAPTCHA_SITE', $siteKey);
@@ -1546,6 +1747,9 @@ class ReportBrokenLink extends Module
             'REPORTBROKENLINK_RATE_LIMIT' => (int) Configuration::get('REPORTBROKENLINK_RATE_LIMIT'),
             'REPORTBROKENLINK_DEDUP' => (bool) Configuration::get('REPORTBROKENLINK_DEDUP'),
             'REPORTBROKENLINK_NOTIFY_CUSTOMER' => (bool) Configuration::get('REPORTBROKENLINK_NOTIFY_CUSTOMER'),
+            'REPORTBROKENLINK_VOUCHER' => $this->isVoucherEnabled(),
+            'REPORTBROKENLINK_VOUCHER_PERCENT' => $this->getVoucherPercent(),
+            'REPORTBROKENLINK_VOUCHER_DAYS' => $this->getVoucherDays(),
             'REPORTBROKENLINK_PER_PAGE' => (int) Configuration::get('REPORTBROKENLINK_PER_PAGE'),
             'REPORTBROKENLINK_RECAPTCHA' => (bool) Configuration::get('REPORTBROKENLINK_RECAPTCHA'),
             'REPORTBROKENLINK_RECAPTCHA_SITE' => (string) Configuration::get('REPORTBROKENLINK_RECAPTCHA_SITE'),
@@ -1648,6 +1852,31 @@ class ReportBrokenLink extends Module
                             array('id' => 'notify_on', 'value' => 1, 'label' => $this->l('Yes')),
                             array('id' => 'notify_off', 'value' => 0, 'label' => $this->l('No')),
                         ),
+                    ),
+                    array(
+                        'type' => 'switch',
+                        'label' => $this->l('Offer a thank-you voucher'),
+                        'name' => 'REPORTBROKENLINK_VOUCHER',
+                        'is_bool' => true,
+                        'desc' => $this->l('Adds a second tick box under the one that notifies the customer: the e-mail then carries a single-use voucher. It is never announced on the shop, so nobody reports for a reward. One voucher per address in 30 days; not combinable with other vouchers; not valid on discounted products.'),
+                        'values' => array(
+                            array('id' => 'voucher_on', 'value' => 1, 'label' => $this->l('Yes')),
+                            array('id' => 'voucher_off', 'value' => 0, 'label' => $this->l('No')),
+                        ),
+                    ),
+                    array(
+                        'type' => 'text',
+                        'label' => $this->l('Voucher discount (%)'),
+                        'name' => 'REPORTBROKENLINK_VOUCHER_PERCENT',
+                        'class' => 'fixed-width-sm',
+                        'desc' => $this->l('Between 1 and 100.'),
+                    ),
+                    array(
+                        'type' => 'text',
+                        'label' => $this->l('Voucher valid for (days)'),
+                        'name' => 'REPORTBROKENLINK_VOUCHER_DAYS',
+                        'class' => 'fixed-width-sm',
+                        'desc' => $this->l('Between 1 and 365.'),
                     ),
                     array(
                         'type' => 'html',

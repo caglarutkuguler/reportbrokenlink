@@ -258,6 +258,41 @@ h3 .material-icons.mv-ico,
                                             {/if}
                                         </dd>
                                     </dl>
+
+                                    {if !$report.product_deleted}
+                                        <div class="rbl-check">
+                                            <h4>{l s='Page check' mod='reportbrokenlink'}</h4>
+                                            {if $report.check_result == 'ok'}
+                                                <p><span class="rbl-check__badge rbl-check__badge--ok">{l s='Nothing broken found' mod='reportbrokenlink'}</span></p>
+                                            {elseif $report.check_result == 'broken'}
+                                                <p><span class="rbl-check__badge rbl-check__badge--broken">{l s='Broken images or links' mod='reportbrokenlink'}</span></p>
+                                            {elseif $report.check_result == 'unreachable'}
+                                                <p><span class="rbl-check__badge rbl-check__badge--broken">{l s='The page did not open' mod='reportbrokenlink'}</span></p>
+                                            {/if}
+                                            {if $report.check}
+                                                <p class="text-muted">
+                                                    {l s='Checked on' mod='reportbrokenlink'} {$report.checked_display|escape:'html':'UTF-8'}.
+                                                    {l s='Answer of the product page:' mod='reportbrokenlink'} {if $report.check.page}{$report.check.page|intval}{else}{l s='none' mod='reportbrokenlink'}{/if}.
+                                                    {l s='Images and links checked:' mod='reportbrokenlink'} {$report.check.checked|intval}.
+                                                    {if $report.check.skipped}{l s='On other sites, not checked:' mod='reportbrokenlink'} {$report.check.skipped|intval}.{/if}
+                                                </p>
+                                                {if $report.check.broken}
+                                                    <ul class="rbl-check__list">
+                                                        {foreach from=$report.check.broken item=broken}
+                                                            <li><code>{$broken[1]|intval}</code> {$broken[0]|escape:'html':'UTF-8'}</li>
+                                                        {/foreach}
+                                                    </ul>
+                                                    {if $report.check.broken_total > $report.check.broken|@count}
+                                                        <p class="text-muted">{l s='More were found; the first ones are listed.' mod='reportbrokenlink'}</p>
+                                                    {/if}
+                                                {/if}
+                                            {/if}
+                                            <button type="submit" class="btn btn-default" name="rbl_check_report" value="{$report.id_report|intval}">
+                                                <i class="material-icons mv-ico">link</i> {l s='Check the page' mod='reportbrokenlink'}
+                                            </button>
+                                            <p class="help-block">{l s='Opens the product page from your server and tests its images and the links of the description. Only addresses of your own shop are requested.' mod='reportbrokenlink'}</p>
+                                        </div>
+                                    {/if}
                                 </div>
 
                                 <div class="rbl-detail__side">
@@ -293,6 +328,18 @@ h3 .material-icons.mv-ico,
                                                 {l s='E-mail the reporter when I save this as Resolved' mod='reportbrokenlink'}
                                             </label>
                                         </div>
+                                        {if $rbl_voucher_enabled}
+                                            <div class="checkbox rbl-notify">
+                                                <label>
+                                                    <input type="checkbox" value="1"
+                                                           name="rbl_send_voucher_{$report.id_report|intval}">
+                                                    {l s='Add a thank-you voucher to that e-mail' mod='reportbrokenlink'} ({$rbl_voucher_percent|intval} %)
+                                                </label>
+                                            </div>
+                                        {/if}
+                                    {/if}
+                                    {if $report.voucher_code}
+                                        <p class="text-muted">{l s='Thank-you voucher sent:' mod='reportbrokenlink'} <code>{$report.voucher_code|escape:'html':'UTF-8'}</code></p>
                                     {/if}
 
                                     <button type="submit" class="btn btn-primary"
